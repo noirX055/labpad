@@ -1,0 +1,306 @@
+version: "3.9"
+
+services:
+  # ==========================================================================
+  # INFRASTRUCTURE LAYER
+  # 1 PostgreSQL container -> auto-creates 10 isolated databases via init-databases.sql
+  # 1 Redis container      -> hosts 3 isolated logical databases (/0, /1, /2)
+  # 1 RabbitMQ container   -> asynchronous topic exchange broker
+  # ==========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: lab2-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./infrastructure/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: lab2-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: lab2-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ==========================================================================
+  # 12 BUSINESS BACKEND MICROSERVICES
+  # ==========================================================================
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: auth-service
+    ports:
+      - "8001:8001"
+    environment:
+      AUTH_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/auth_db
+      REDIS_AUTH_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-lab2-microservices-2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    container_name: user-service
+    ports:
+      - "8002:8002"
+    environment:
+      USER_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/user_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  catalog-service:
+    build:
+      context: .
+      dockerfile: services/catalog-service/Dockerfile
+    container_name: catalog-service
+    ports:
+      - "8003:8003"
+    environment:
+      CATALOG_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/catalog_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: services/inventory-service/Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8004:8004"
+    environment:
+      INVENTORY_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/inventory_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: services/cart-service/Dockerfile
+    container_name: cart-service
+    ports:
+      - "8005:8005"
+    environment:
+      REDIS_CART_URL: redis://redis:6379/1
+      CATALOG_SERVICE_URL: http://catalog-service:8003
+      INVENTORY_SERVICE_URL: http://inventory-service:8004
+    depends_on:
+      redis:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+
+  pricing-service:
+    build:
+      context: .
+      dockerfile: services/pricing-service/Dockerfile
+    container_name: pricing-service
+    ports:
+      - "8006:8006"
+    environment:
+      PRICING_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/pricing_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
+    container_name: order-service
+    ports:
+      - "8007:8007"
+    environment:
+      ORDER_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/order_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      CATALOG_SERVICE_URL: http://catalog-service:8003
+      PRICING_SERVICE_URL: http://pricing-service:8006
+      INVENTORY_SERVICE_URL: http://inventory-service:8004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    container_name: payment-service
+    ports:
+      - "8008:8008"
+    environment:
+      PAYMENT_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/payment_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  delivery-service:
+    build:
+      context: .
+      dockerfile: services/delivery-service/Dockerfile
+    container_name: delivery-service
+    ports:
+      - "8009:8009"
+    environment:
+      DELIVERY_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/delivery_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  review-service:
+    build:
+      context: .
+      dockerfile: services/review-service/Dockerfile
+    container_name: review-service
+    ports:
+      - "8010:8010"
+    environment:
+      REVIEW_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/review_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      ORDER_SERVICE_URL: http://order-service:8007
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: notification-service
+    ports:
+      - "8011:8011"
+    environment:
+      NOTIFICATION_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/notification_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ai-assistant-service:
+    build:
+      context: .
+      dockerfile: services/ai-assistant-service/Dockerfile
+    container_name: ai-assistant-service
+    ports:
+      - "8012:8012"
+    environment:
+      AI_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/ai_assistant_db
+      REDIS_AI_CACHE_URL: redis://redis:6379/2
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      CATALOG_SERVICE_URL: http://catalog-service:8003
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+
+  # ==========================================================================
+  # API GATEWAY (ENTRY POINT)
+  # ==========================================================================
+  api-gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8001
+      USER_SERVICE_URL: http://user-service:8002
+      CATALOG_SERVICE_URL: http://catalog-service:8003
+      INVENTORY_SERVICE_URL: http://inventory-service:8004
+      CART_SERVICE_URL: http://cart-service:8005
+      PRICING_SERVICE_URL: http://pricing-service:8006
+      ORDER_SERVICE_URL: http://order-service:8007
+      PAYMENT_SERVICE_URL: http://payment-service:8008
+      DELIVERY_SERVICE_URL: http://delivery-service:8009
+      REVIEW_SERVICE_URL: http://review-service:8010
+      NOTIFICATION_SERVICE_URL: http://notification-service:8011
+      AI_ASSISTANT_SERVICE_URL: http://ai-assistant-service:8012
+      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-lab2-microservices-2026}
+    depends_on:
+      - auth-service
+      - user-service
+      - catalog-service
+      - inventory-service
+      - cart-service
+      - pricing-service
+      - order-service
+      - payment-service
+      - delivery-service
+      - review-service
+      - notification-service
+      - ai-assistant-service
+
+volumes:
+  postgres_data:
+  redis_data:
