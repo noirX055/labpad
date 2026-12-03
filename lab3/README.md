@@ -76,8 +76,8 @@ rm minikube-linux-amd64
 # 1. Перейдите в корень репозитория
 cd /mnt/c/Users/Artem/Desktop/lab2pad
 
-# 2. Запустите локальный кластер Kubernetes поверх Docker (выделяем 4 ГБ RAM)
-minikube start --driver=docker --memory=4096 --cpus=2
+# 2. Запустите локальный кластер Kubernetes поверх Docker (выделяем 3 ГБ RAM)
+minikube start --driver=docker --memory=3072mb --cpus=2
 
 # 3. Запустите скрипт сборки всех 13 образов и деплоя манифестов
 chmod +x lab3/scripts/deploy-minikube.sh
