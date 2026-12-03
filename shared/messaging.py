@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Any, Callable, Dict, List, Optional
 import httpx
 
 from shared.config import DATA_DIR, ServiceConfig
-from shared.logger import get_request_id, get_service_logger
+from shared.logger import get_request_id, get_service_logger, set_request_id
 
 EVENT_LOG_FILE: Path = DATA_DIR / "rabbitmq_events_log.json"
 
@@ -17,12 +18,14 @@ class EventBroker:
     """
     Asynchronous Message Broker abstraction (RabbitMQ Topic Exchange + Local Event Bus).
     - In Docker/K8s: publishes and consumes events over AMQP (`RabbitMQ` topic exchange `marketplace.events`)
-      using `pika`.
+      using `pika`, creating a dedicated durable queue `<service_name>.events` per microservice.
     - In local multi-process or test environments without a RabbitMQ container:
       1) Persists every published event to `data/rabbitmq_events_log.json` (for full auditability),
       2) Dispatches events to in-process subscribers, and
       3) Asynchronously delivers events to `/internal/events` webhook endpoints of target microservices.
     """
+
+    EXCHANGE_NAME = "marketplace.events"
 
     # Subscription routing table mapping routing_key -> list of consuming microservice names
     EVENT_SUBSCRIBERS: Dict[str, List[str]] = {
@@ -45,6 +48,7 @@ class EventBroker:
         self.logger = get_service_logger(service_name)
         self.rabbitmq_url = ServiceConfig.RABBITMQ_URL
         self._handlers: Dict[str, Callable[[Dict[str, Any]], None]] = {}
+        self._consumer_started = False
 
     def subscribe(self, routing_key: str, handler: Callable[[Dict[str, Any]], None]) -> None:
         """Registers an async/event handler for a specific routing key (e.g. 'order.created')."""
@@ -59,6 +63,66 @@ class EventBroker:
 
         with self._lock:
             self._in_process_handlers.setdefault(routing_key, []).append(_wrapped)
+
+    def start_consumer(self) -> None:
+        """Starts background AMQP consumer thread if RABBITMQ_URL and handlers are configured."""
+        if self._consumer_started or not self.rabbitmq_url or not self._handlers:
+            return
+        self._consumer_started = True
+        thread = threading.Thread(
+            target=self._consume_amqp_loop,
+            name=f"{self.service_name}-amqp-consumer",
+            daemon=True,
+        )
+        thread.start()
+
+    def _consume_amqp_loop(self) -> None:
+        try:
+            import pika  # type: ignore
+        except ImportError:
+            self.logger.warning("pika is not installed; AMQP consumer disabled, using HTTP fallback")
+            return
+
+        queue_name = f"{self.service_name}.events"
+        while True:
+            try:
+                params = pika.URLParameters(self.rabbitmq_url)
+                params.heartbeat = 30
+                params.blocked_connection_timeout = 15
+                connection = pika.BlockingConnection(params)
+                channel = connection.channel()
+                channel.exchange_declare(
+                    exchange=self.EXCHANGE_NAME, exchange_type="topic", durable=True
+                )
+                channel.queue_declare(queue=queue_name, durable=True)
+                for routing_key in self._handlers.keys():
+                    channel.queue_bind(
+                        exchange=self.EXCHANGE_NAME, queue=queue_name, routing_key=routing_key
+                    )
+                channel.basic_qos(prefetch_count=10)
+
+                def _on_message(ch, method, properties, body):
+                    try:
+                        envelope = json.loads(body.decode("utf-8"))
+                        rk = envelope.get("routing_key") or method.routing_key
+                        data = envelope.get("data", {})
+                        req_id = envelope.get("request_id")
+                        if req_id:
+                            set_request_id(req_id)
+                        self.handle_incoming_event(rk, data)
+                        ch.basic_ack(delivery_tag=method.delivery_tag)
+                    except Exception as exc:
+                        self.logger.error(f"Failed to process AMQP message: {exc}")
+                        ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+
+                channel.basic_consume(queue=queue_name, on_message_callback=_on_message)
+                self.logger.info(
+                    f"AMQP consumer listening on queue '{queue_name}' for {list(self._handlers.keys())}"
+                )
+                channel.start_consuming()
+            except Exception as exc:
+                self.logger.warning(f"AMQP consumer disconnected ({exc}); reconnecting in 3s...")
+                time.sleep(3)
 
     def handle_incoming_event(self, routing_key: str, payload: Dict[str, Any]) -> bool:
         """Invoked by the service's `/internal/events` consumer endpoint or AMQP consumer."""
@@ -84,11 +148,7 @@ class EventBroker:
         self.logger.info(f"Published async event '{routing_key}' (event_id={event_id})")
         self._record_event_to_log(envelope)
 
-        # 1. Try publishing to real RabbitMQ if configured and available
-        if self.rabbitmq_url:
-            self._publish_amqp(routing_key, envelope)
-
-        # 2. Deliver to in-process subscribers (useful during unified test runs)
+        # 1. Deliver to in-process subscribers (used during unified pytest runs)
         in_proc = self._in_process_handlers.get(routing_key, [])
         if in_proc:
             for callback in in_proc:
@@ -96,8 +156,15 @@ class EventBroker:
                     callback(routing_key, data)
                 except Exception as exc:
                     self.logger.error(f"In-process consumer error on {routing_key}: {exc}")
-        else:
-            # 3. Deliver asynchronously over HTTP `/internal/events` to subscribed microservices
+            return event_id
+
+        # 2. Try publishing to real RabbitMQ if configured and available
+        published_amqp = False
+        if self.rabbitmq_url:
+            published_amqp = self._publish_amqp(routing_key, envelope)
+
+        # 3. Fallback: deliver asynchronously over HTTP `/internal/events` when AMQP is unavailable
+        if not published_amqp:
             target_services = self.EVENT_SUBSCRIBERS.get(routing_key, [])
             for target in target_services:
                 if target != self.service_name:
@@ -109,19 +176,19 @@ class EventBroker:
 
         return event_id
 
-    def _publish_amqp(self, routing_key: str, envelope: Dict[str, Any]) -> None:
+    def _publish_amqp(self, routing_key: str, envelope: Dict[str, Any]) -> bool:
         try:
             import pika  # type: ignore
 
             params = pika.URLParameters(self.rabbitmq_url)
-            params.socket_timeout = 1.0
+            params.socket_timeout = 1.5
             connection = pika.BlockingConnection(params)
             channel = connection.channel()
             channel.exchange_declare(
-                exchange="marketplace.events", exchange_type="topic", durable=True
+                exchange=self.EXCHANGE_NAME, exchange_type="topic", durable=True
             )
             channel.basic_publish(
-                exchange="marketplace.events",
+                exchange=self.EXCHANGE_NAME,
                 routing_key=routing_key,
                 body=json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
                 properties=pika.BasicProperties(
@@ -131,9 +198,10 @@ class EventBroker:
                 ),
             )
             connection.close()
-        except Exception:
-            # Fallback is already handled by event bus
-            pass
+            return True
+        except Exception as exc:
+            self.logger.warning(f"AMQP publish failed ({exc}); using HTTP webhook fallback")
+            return False
 
     def _deliver_webhook(self, target_service: str, envelope: Dict[str, Any]) -> None:
         base_url = ServiceConfig.get_service_url(target_service)

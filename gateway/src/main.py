@@ -12,7 +12,7 @@ from shared.config import ServiceConfig
 from shared.http_client import ServiceHttpClient
 from shared.logger import get_service_logger
 from shared.messaging import EVENT_LOG_FILE
-from shared.security import decode_jwt_token, get_current_user
+from shared.security import decode_jwt_token, get_current_user, require_roles
 
 SERVICE_NAME = "api-gateway"
 logger = get_service_logger(SERVICE_NAME)
@@ -121,7 +121,7 @@ def get_cluster_topology() -> Dict[str, Any]:
         "total_business_microservices": len(ALL_12_MICROSERVICES),
         "healthy_microservices": healthy_count,
         "database_architecture": {
-            "postgres_container": "postgres:16-alpine (10 isolated logical databases via init-databases.sql)",
+            "postgres_container": "postgres:16-alpine (11 isolated logical databases via init-databases.sql)",
             "redis_container": "redis:7-alpine (3 isolated logical DBs: /0 auth, /1 cart, /2 ai-cache)",
             "message_broker": "rabbitmq:3-management-alpine (topic exchange: marketplace.events)",
         },
@@ -264,7 +264,7 @@ def gw_get_product(product_id: int) -> Dict[str, Any]:
 @app.post("/api/products", status_code=status.HTTP_201_CREATED, tags=["3. Catalog Service"])
 def gw_create_product(
     payload: Dict[str, Any],
-    claims: Dict[str, Any] = Depends(get_current_user),
+    claims: Dict[str, Any] = Depends(require_roles(["seller", "admin"])),
 ) -> Dict[str, Any]:
     return ServiceHttpClient.request(
         SERVICE_NAME, "catalog-service", "POST", "/api/products", json_body=payload

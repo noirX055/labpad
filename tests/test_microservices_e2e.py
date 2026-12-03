@@ -271,3 +271,35 @@ def test_07_gateway_topology_and_error_handling(cluster_clients: Dict[str, TestC
     err = not_found.json()
     assert "error" in err
     assert "Traceback" not in str(err)
+
+
+def test_08_jwt_and_rbac_authorization(cluster_clients: Dict[str, TestClient]):
+    """Verifies 401 Unauthorized without token and 403 Forbidden for buyer role on admin/seller endpoints."""
+    gw = cluster_clients["api-gateway"]
+    sample_product = {
+        "sku": "RBAC-TEST-001",
+        "name": "RBAC Test Device",
+        "category": "Accessories",
+        "brand": "TestBrand",
+        "price": 99.0,
+        "description": "Test product for RBAC verification",
+    }
+
+    # 1. Missing JWT -> 401
+    unauth = gw.post("/api/products", json=sample_product)
+    assert unauth.status_code == 401
+
+    # 2. Buyer role JWT -> 403 Forbidden
+    buyer_login = gw.post(
+        "/api/auth/login",
+        json={"email": "artem@marketplace.local", "password": "ArtemPass123!"},
+    )
+    assert buyer_login.status_code == 200
+    buyer_token = buyer_login.json()["access_token"]
+
+    forbidden = gw.post(
+        "/api/products",
+        headers={"Authorization": f"Bearer {buyer_token}"},
+        json=sample_product,
+    )
+    assert forbidden.status_code == 403

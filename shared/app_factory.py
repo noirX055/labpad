@@ -190,4 +190,9 @@ def create_microservice_app(
             handled = event_broker.handle_incoming_event(routing_key, data)
         return {"status": "processed" if handled else "ignored", "routing_key": routing_key}
 
+    @app.on_event("startup")
+    def start_event_broker_consumer() -> None:
+        if event_broker is not None:
+            event_broker.start_consumer()
+
     return app

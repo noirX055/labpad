@@ -81,8 +81,8 @@
 ## 3. Используемые технологии и обоснование выбора
 
 1. **Python 3.10+ & FastAPI**: высокая скорость разработки, строгая валидация входных данных через `Pydantic v2`, автоматическая генерация документации `OpenAPI 3.1` и `Swagger UI` (`/docs`) для каждого из 12 сервисов.
-2. **PostgreSQL (`postgres:16-alpine`) — 1 контейнер, 10 изолированных БД**:
-   * При старте контейнера скрипт [`infrastructure/postgres/init-databases.sql`](infrastructure/postgres/init-databases.sql) автоматически создаёт 10 отдельных логических баз данных (`auth_db`, `user_db`, `catalog_db`, `inventory_db`, `pricing_db`, `order_db`, `payment_db`, `delivery_db`, `review_db`, `notification_db`, `ai_assistant_db`).
+2. **PostgreSQL (`postgres:16-alpine`) — 1 контейнер, 11 изолированных БД**:
+   * При старте контейнера скрипт [`infrastructure/postgres/init-databases.sql`](infrastructure/postgres/init-databases.sql) автоматически создаёт 11 отдельных логических баз данных (`auth_db`, `user_db`, `catalog_db`, `inventory_db`, `pricing_db`, `order_db`, `payment_db`, `delivery_db`, `review_db`, `notification_db`, `ai_assistant_db`).
    * Это строго соблюдает паттерн **Database-per-Service** (сервисы полностью изолированы по данным), но экономит оперативную память хост-машины при запуске в Docker и Minikube.
 3. **Redis (`redis:7-alpine`) — 1 контейнер, 3 логические БД (`/0`, `/1`, `/2`)**:
    * `DB 0` — отзыв JWT-токенов (`auth-service`);
@@ -176,9 +176,52 @@ python run_all.py
 
 ---
 
-## 7. Тестирование
+## 7. Configuration
 
-В проекте реализован автоматизированный набор E2E и интеграционных тестов [`tests/test_microservices_e2e.py`](tests/test_microservices_e2e.py), проверяющий все 12 микросервисов, `API Gateway`, синхронные вызовы, асинхронную цепочку событий RabbitMQ и работу бесплатного AI RAG-ассистента:
+Все параметры конфигурации вынесены в переменные окружения (шаблон находится в [`.env.example`](.env.example)):
+
+| Переменная | Назначение | Значение по умолчанию |
+| :--- | :--- | :--- |
+| `ENVIRONMENT` | Среда запуска (`development` / `production`) | `development` |
+| `LOG_LEVEL` | Уровень логирования (`INFO`, `WARNING`, `ERROR`) | `INFO` |
+| `JWT_SECRET` | Секретный ключ подписи JWT (HS256) | `super-secret-jwt-key...` |
+| `JWT_EXPIRE_MINUTES` | Время жизни access-токена в минутах | `120` |
+| `*_DATABASE_URL` | Изолированная строка подключения к БД конкретного сервиса (`AUTH_DATABASE_URL`, `ORDER_DATABASE_URL` и др.) | SQLite в `data/` (локально) / PostgreSQL (в Docker) |
+| `REDIS_AUTH_URL`, `REDIS_CART_URL`, `REDIS_AI_CACHE_URL` | Изолированные логические БД Redis (`/0`, `/1`, `/2`) | `redis://redis:6379/{0,1,2}` |
+| `RABBITMQ_URL` | Строка подключения AMQP к брокеру RabbitMQ | `amqp://guest:guest@rabbitmq:5672/` |
+| `FREE_LLM_PROVIDER` | Провайдер бесплатного AI (`local_rag` или `groq`) | `local_rag` |
+| `GROQ_API_KEY` | Опциональный бесплатный API-ключ Groq (если пуст — используется локальный RAG) | *(пусто)* |
+
+---
+
+## 8. Примеры использования (curl)
+
+1. **Авторизация и получение JWT-токена:**
+   ```bash
+   curl -X POST http://localhost:8000/api/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"email":"artem@marketplace.local","password":"ArtemPass123!"}'
+   ```
+
+2. **Запрос к бесплатному AI RAG-консультанту:**
+   ```bash
+   curl -X POST http://localhost:8000/api/ai/ask \
+     -H "Content-Type: application/json" \
+     -d '{"user_id":2,"query":"Посоветуй ноутбук для нейросетей и разработки до 2000 долларов","top_k":3}'
+   ```
+
+3. **Оформление заказа (запуск цепочки Saga через RabbitMQ):**
+   ```bash
+   curl -X POST http://localhost:8000/api/orders \
+     -H "Content-Type: application/json" \
+     -d '{"user_id":2,"items":[{"product_id":2,"quantity":1}],"promo_code":"STUDENT15","shipping_address":"Chisinau, str. Studentilor 9/7"}'
+   ```
+
+---
+
+## 9. Тестирование
+
+В проекте реализован автоматизированный набор E2E и интеграционных тестов [`tests/test_microservices_e2e.py`](tests/test_microservices_e2e.py), проверяющий все 12 микросервисов, `API Gateway`, RBAC/JWT-авторизацию, синхронные вызовы, асинхронную цепочку событий RabbitMQ и работу бесплатного AI RAG-ассистента:
 
 ```bash
 python -m pytest -v
@@ -186,7 +229,7 @@ python -m pytest -v
 
 ---
 
-## 8. Шпаргалка для защиты (Ответы на вопросы преподавателя)
+## 10. Шпаргалка для защиты (Ответы на вопросы преподавателя)
 
 * **Почему приложение разделено именно на эти 12 микросервисов?**
   Декомпозиция проведена по принципу **Domain-Driven Design (Bounded Contexts)**: авторизация (`auth`), профили (`user`), каталог (`catalog`), склад (`inventory`), корзина (`cart`), ценообразование (`pricing`), заказы (`order`), платежи (`payment`), доставка (`delivery`), отзывы (`review`), уведомления (`notification`) и интеллектуальный поиск/консультант (`ai-assistant`). Каждый домен может масштабироваться независимо (например, при высокой нагрузке на поиск масштабируются только `catalog-service` и `ai-assistant-service`).
@@ -199,3 +242,9 @@ python -m pytest -v
 * **Что произойдёт при падении одного сервиса?**
   * Если упадёт `notification-service` или `review-service`, оформление заказов продолжит работать штатно, а сообщения в очереди RabbitMQ дождутся восстановления сервиса.
   * Если недоступен синхронный сервис, `ServiceHttpClient` перехватывает `TimeoutException` / `RequestError` за 5 секунд и возвращает клиенту аккуратную ошибку `503 Service Unavailable` / `504 Gateway Timeout` без падения остальных сервисов.
+
+---
+
+## 11. Выводы
+
+В ходе выполнения Лабораторной работы №2 спроектирована и реализована масштабируемая микросервисная система из **12 независимых backend-сервисов** и **API Gateway** с изоляцией данных (**Database-per-Service**), синхронным (`REST`) и асинхронным (`RabbitMQ`) взаимодействием, сквозной трассировкой (`X-Request-ID`), структурированным JSON-логированием, JWT/RBAC-безопасностью и бесплатным AI RAG-консультантом. Система полностью готова к контейнеризации и оркестрации в Kubernetes в рамках Лабораторной работы №3.
