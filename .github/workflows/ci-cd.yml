@@ -1,0 +1,147 @@
+name: CI/CD — Microservices, Docker & Kubernetes
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # ==========================================================================
+  # 1. CI: Run E2E & Integration Tests for all 12 Microservices + API Gateway
+  # ==========================================================================
+  test-microservices:
+    name: Run Pytest (12 Microservices + Gateway)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyyaml
+
+      - name: Run E2E test suite
+        run: python -m pytest -v
+
+  # ==========================================================================
+  # 2. CI: Validate Docker Compose & Kubernetes (Lab 3) Manifests
+  # ==========================================================================
+  validate-infra:
+    name: Validate Docker Compose & K8s Manifests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config --quiet
+
+      - name: Validate all Kubernetes YAML manifests (lab3/k8s)
+        run: |
+          python -c "
+          from pathlib import Path
+          import yaml
+
+          files = list(Path('lab3/k8s').rglob('*.yaml'))
+          assert files, 'No Kubernetes manifests found'
+          total = 0
+          for f in files:
+              docs = list(yaml.safe_load_all(f.read_text(encoding='utf-8')))
+              for d in docs:
+                  assert isinstance(d, dict) and 'apiVersion' in d and 'kind' in d and 'metadata' in d, f'Invalid K8s manifest: {f}'
+                  total += 1
+          print(f'Successfully validated {len(files)} YAML files ({total} Kubernetes resources)')
+          "
+
+  # ==========================================================================
+  # 3. CD: Build Docker Images for all 13 Services & Push to GHCR on main
+  # ==========================================================================
+  build-and-publish:
+    name: Build & Push Docker Image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: [test-microservices, validate-infra]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api-gateway
+            dockerfile: gateway/Dockerfile
+          - service: auth-service
+            dockerfile: services/auth-service/Dockerfile
+          - service: user-service
+            dockerfile: services/user-service/Dockerfile
+          - service: catalog-service
+            dockerfile: services/catalog-service/Dockerfile
+          - service: inventory-service
+            dockerfile: services/inventory-service/Dockerfile
+          - service: cart-service
+            dockerfile: services/cart-service/Dockerfile
+          - service: pricing-service
+            dockerfile: services/pricing-service/Dockerfile
+          - service: order-service
+            dockerfile: services/order-service/Dockerfile
+          - service: payment-service
+            dockerfile: services/payment-service/Dockerfile
+          - service: delivery-service
+            dockerfile: services/delivery-service/Dockerfile
+          - service: review-service
+            dockerfile: services/review-service/Dockerfile
+          - service: notification-service
+            dockerfile: services/notification-service/Dockerfile
+          - service: ai-assistant-service
+            dockerfile: services/ai-assistant-service/Dockerfile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute lowercase repository owner
+        id: meta
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/${{ matrix.service }}:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

@@ -146,3 +146,13 @@ kubectl get pods -n lab3-marketplace -w
   `ConfigMap` хранит обычные несекретные настройки (порты, уровни логирования, DNS-имена сервисов). `Secret` предназначен для чувствительных данных (пароли БД, `JWT_SECRET`, API-ключи), которые в кластере хранятся отдельно и не попадают в открытые конфиги или Docker-образы.
 * **Как Kubernetes понимает, что микросервис работает и готов принимать трафик?**
   Через пробы: `livenessProbe` опрашивает `GET /health` (если не отвечает — Kubernetes перезапускает контейнер), а `readinessProbe` опрашивает `GET /ready` (пока сервис не подключится к PostgreSQL/Redis, Kubernetes не направляет на него пользовательский трафик).
+
+---
+
+## 7. CI/CD (GitHub Actions)
+
+В проекте настроен автоматический CI/CD пайплайн [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml), который запускается при каждом `push` / `pull_request` в ветку `main`:
+
+1. **`test-microservices`** — устанавливает зависимости и прогоняет все 8 E2E-тестов (`pytest`).
+2. **`validate-infra`** — проверяет синтаксис `docker-compose.yml` (`docker compose config --quiet`) и валидирует все 32 Kubernetes YAML-манифеста (37 ресурсов) в `lab3/k8s/`.
+3. **`build-and-publish`** — параллельно собирает Docker-образы всех 13 сервисов (`api-gateway` + 12 микросервисов) и при `push` в `main` публикует их в **GitHub Container Registry (`ghcr.io`)** с тегами `:latest` и `:<commit_sha>`.
