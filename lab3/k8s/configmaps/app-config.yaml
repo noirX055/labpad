@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: lab3-marketplace
+data:
+  ENVIRONMENT: "kubernetes"
+  LOG_LEVEL: "INFO"
+  JWT_ALGORITHM: "HS256"
+  JWT_EXPIRE_MINUTES: "120"
+
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+
+  # Kubernetes DNS Service URLs (never use localhost between Pods)
+  AUTH_SERVICE_URL: "http://auth-service:8001"
+  USER_SERVICE_URL: "http://user-service:8002"
+  CATALOG_SERVICE_URL: "http://catalog-service:8003"
+  INVENTORY_SERVICE_URL: "http://inventory-service:8004"
+  CART_SERVICE_URL: "http://cart-service:8005"
+  PRICING_SERVICE_URL: "http://pricing-service:8006"
+  ORDER_SERVICE_URL: "http://order-service:8007"
+  PAYMENT_SERVICE_URL: "http://payment-service:8008"
+  DELIVERY_SERVICE_URL: "http://delivery-service:8009"
+  REVIEW_SERVICE_URL: "http://review-service:8010"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:8011"
+  AI_ASSISTANT_SERVICE_URL: "http://ai-assistant-service:8012"
+
+  # Free AI configuration
+  FREE_LLM_PROVIDER: "local_rag"
+  GROQ_MODEL: "llama-3.3-70b-versatile"
