@@ -2,6 +2,7 @@ import json
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, HTTPException, Query, Request, status
@@ -242,6 +243,24 @@ def gw_update_user(
     )
 
 
+@app.post("/api/users/{user_id}/addresses", status_code=status.HTTP_201_CREATED, tags=["2. User Service"])
+def gw_add_address(
+    user_id: int,
+    payload: Dict[str, Any],
+    claims: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "user-service", "POST", f"/api/users/{user_id}/addresses", json_body=payload
+    )
+
+
+@app.get("/api/categories", tags=["3. Catalog Service"])
+def gw_list_categories() -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "catalog-service", "GET", "/api/categories"
+    )
+
+
 @app.get("/api/products", tags=["3. Catalog Service"])
 def gw_list_products(
     category: Optional[str] = Query(None),
@@ -271,6 +290,13 @@ def gw_create_product(
     )
 
 
+@app.get("/api/inventory", tags=["4. Inventory Service"])
+def gw_list_inventory() -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "inventory-service", "GET", "/api/inventory"
+    )
+
+
 @app.get("/api/inventory/{product_id}", tags=["4. Inventory Service"])
 def gw_get_inventory(product_id: int) -> Dict[str, Any]:
     return ServiceHttpClient.request(
@@ -289,6 +315,20 @@ def gw_get_cart(user_id: int) -> Dict[str, Any]:
 def gw_add_to_cart(user_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
     return ServiceHttpClient.request(
         SERVICE_NAME, "cart-service", "POST", f"/api/cart/{user_id}/items", json_body=payload
+    )
+
+
+@app.delete("/api/cart/{user_id}/items/{product_id}", tags=["5. Cart Service"])
+def gw_remove_from_cart(user_id: int, product_id: int) -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "cart-service", "DELETE", f"/api/cart/{user_id}/items/{product_id}"
+    )
+
+
+@app.delete("/api/cart/{user_id}", tags=["5. Cart Service"])
+def gw_clear_cart(user_id: int) -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "cart-service", "DELETE", f"/api/cart/{user_id}"
     )
 
 
@@ -325,6 +365,13 @@ def gw_list_orders(user_id: Optional[int] = Query(None)) -> Dict[str, Any]:
 def gw_get_order(order_id: int) -> Dict[str, Any]:
     return ServiceHttpClient.request(
         SERVICE_NAME, "order-service", "GET", f"/api/orders/{order_id}"
+    )
+
+
+@app.post("/api/orders/{order_id}/cancel", tags=["7. Order Service"])
+def gw_cancel_order(order_id: int) -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "order-service", "POST", f"/api/orders/{order_id}/cancel"
     )
 
 
@@ -365,6 +412,13 @@ def gw_list_notifications(user_id: Optional[int] = Query(None)) -> Dict[str, Any
     )
 
 
+@app.patch("/api/notifications/{notification_id}/read", tags=["11. Notification Service"])
+def gw_read_notification(notification_id: int) -> Dict[str, Any]:
+    return ServiceHttpClient.request(
+        SERVICE_NAME, "notification-service", "PATCH", f"/api/notifications/{notification_id}/read"
+    )
+
+
 @app.post("/api/ai/ask", tags=["12. AI Assistant Service (Free RAG)"])
 def gw_ask_ai(payload: Dict[str, Any]) -> Dict[str, Any]:
     return ServiceHttpClient.request(
@@ -383,112 +437,12 @@ def gw_ai_search(q: str = Query(...), max_budget: Optional[float] = Query(None))
 
 
 # ============================================================================
-# 3. Interactive Web Dashboard for Live Defense Demonstration
+# 3. E-Commerce Storefront Web UI (integrates all 12 microservices)
 # ============================================================================
+
+UI_HTML_PATH = Path(__file__).resolve().parent / "ui.html"
+
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def dashboard_ui() -> str:
-    return """<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Лабораторная №2 — 12 Микросервисов + Free AI RAG</title>
-  <style>
-    :root {
-      --bg: #0f172a; --card: #1e293b; --border: #334155;
-      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
-    .container { max-width: 1280px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
-    h1 { margin: 0; font-size: 22px; }
-    .badge { background: #0284c7; color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-bottom: 24px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .card h3 { margin: 0 0 6px 0; font-size: 15px; display: flex; justify-content: space-between; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--ok); }
-    .meta { font-size: 12px; color: var(--muted); line-height: 1.5; }
-    .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    textarea, input { width: 100%; background: #0b1120; color: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
-    button { background: var(--accent); color: #0f172a; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
-    pre { background: #0b1120; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; max-height: 320px; border: 1px solid var(--border); }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>AI E-Commerce Marketplace — 12 Backend Microservices</h1>
-        <div class="meta">PostgreSQL (10 изолированных БД) • Redis (3 логические БД) • RabbitMQ Event Bus • Free RAG AI</div>
-      </div>
-      <div>
-        <a class="badge" href="/docs" target="_blank">Открыть Swagger UI (/docs)</a>
-      </div>
-    </header>
-
-    <div id="services-grid" class="grid"></div>
-
-    <div class="panel">
-      <div class="card">
-        <h3>Бесплатный AI RAG-Консультант (Microservice #12)</h3>
-        <input id="ai-query" value="Посоветуй мощный ноутбук для нейросетей и разработки до 2000 долларов" />
-        <button onclick="askAi()">Спросить AI-ассистента</button>
-        <pre id="ai-output">Нажмите кнопку для выполнения RAG-поиска и переранжирования по каталогу...</pre>
-      </div>
-      <div class="card">
-        <h3>Сквозной тест: Создание заказа (Saga + RabbitMQ)</h3>
-        <div class="meta" style="margin-bottom:8px;">Задействует: Order -> Catalog -> Pricing (STUDENT15) -> Inventory -> Payment -> Delivery -> Notification</div>
-        <button onclick="createDemoOrder()">Оформить тестовый заказ (MacBook Pro + Промокод STUDENT15)</button>
-        <pre id="order-output">Нажмите кнопку для запуска цепочки микросервисов...</pre>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    async function loadTopology() {
-      const res = await fetch('/api/gateway/topology');
-      const data = await res.json();
-      const grid = document.getElementById('services-grid');
-      grid.innerHTML = data.services.map(s => `
-        <div class="card">
-          <h3><span>#${s.id} ${s.name}</span><span class="dot" style="background:${s.status==='healthy'?'#22c55e':'#ef4444'}"></span></h3>
-          <div class="meta">
-            <b>Роль:</b> ${s.domain}<br/>
-            <b>БД:</b> ${s.db}<br/>
-            <b>Порт:</b> ${s.port} (<a href="http://127.0.0.1:${s.port}/docs" target="_blank" style="color:#38bdf8">Swagger</a>)
-          </div>
-        </div>
-      `).join('');
-    }
-    async function askAi() {
-      const q = document.getElementById('ai-query').value;
-      document.getElementById('ai-output').textContent = 'Запрос к ai-assistant-service...';
-      const res = await fetch('/api/ai/ask', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({user_id: 2, query: q, top_k: 3})
-      });
-      document.getElementById('ai-output').textContent = JSON.stringify(await res.json(), null, 2);
-    }
-    async function createDemoOrder() {
-      document.getElementById('order-output').textContent = 'Выполняется оркестрация заказа...';
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          user_id: 2,
-          items: [{product_id: 2, quantity: 1}],
-          promo_code: 'STUDENT15',
-          shipping_address: 'Chisinau, str. Studentilor 9/7'
-        })
-      });
-      const order = await res.json();
-      const fullRes = await fetch('/api/gateway/orders/' + order.id + '/full');
-      document.getElementById('order-output').textContent = JSON.stringify(await fullRes.json(), null, 2);
-    }
-    loadTopology();
-  </script>
-</body>
-</html>"""
+    return UI_HTML_PATH.read_text(encoding="utf-8")

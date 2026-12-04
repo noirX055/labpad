@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechStore AI — E-Commerce Marketplace (12 Microservices)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1b2640;
+      --border: #263554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --accent: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+    a { color: var(--primary); text-decoration: none; }
+
+    /* Header */
+    .navbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(11, 17, 32, 0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+    }
+    .nav-inner {
+      max-width: 1360px; margin: 0 auto;
+      display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; cursor: pointer; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid; place-items: center; font-size: 18px; color: #0b1120;
+    }
+    .search-box {
+      flex: 1; min-width: 240px; display: flex; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 4px 6px 4px 14px;
+    }
+    .search-box input {
+      flex: 1; background: transparent; border: none; color: var(--text);
+      outline: none; font-size: 14px;
+    }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+    /* Buttons & Inputs */
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #0284c7);
+      border-color: transparent; color: #081221; font-weight: 700;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .badge {
+      background: var(--primary); color: #081221; font-weight: 800;
+      padding: 2px 7px; border-radius: 999px; font-size: 11px;
+    }
+    .badge-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+
+    /* Tabs */
+    .tabs-bar {
+      max-width: 1360px; margin: 16px auto 0; padding: 0 24px;
+      display: flex; gap: 8px; overflow-x: auto;
+    }
+    .tab-btn {
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: 0.15s;
+    }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.14); border-color: var(--primary); color: var(--text);
+    }
+
+    /* Main Layout */
+    .container { max-width: 1360px; margin: 20px auto 60px; padding: 0 24px; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    /* Promo Banner */
+    .hero {
+      background: linear-gradient(120deg, #132242 0%, #1d1b4b 100%);
+      border: 1px solid var(--border); border-radius: 18px;
+      padding: 24px 28px; margin-bottom: 22px;
+      display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 24px; }
+    .hero p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    /* Category Pills */
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .pill {
+      padding: 7px 14px; border-radius: 999px; background: var(--surface);
+      border: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer;
+    }
+    .pill.active { background: var(--primary); color: #081221; border-color: var(--primary); font-weight: 700; }
+
+    /* Product Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .card:hover { transform: translateY(-2px); border-color: #3b527e; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cat-tag { font-size: 11px; color: var(--primary); background: rgba(56,189,248,0.12); padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+    .rating-tag { font-size: 12px; color: var(--warn); font-weight: 700; }
+    .prod-title { font-size: 16px; font-weight: 700; margin: 0 0 6px; line-height: 1.3; }
+    .prod-desc { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 0 0 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .stock-line { font-size: 12px; color: var(--ok); margin-bottom: 12px; }
+    .stock-line.low { color: var(--warn); }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border); }
+    .price { font-size: 20px; font-weight: 800; }
+
+    /* Forms & Panels */
+    .panel-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; margin-bottom: 18px;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%; background: #0b1120; border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--primary); }
+
+    /* Drawer (Cart) */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 60; display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed; top: 0; right: -460px; width: 100%; max-width: 440px; height: 100vh;
+      background: var(--surface); border-left: 1px solid var(--border); z-index: 70;
+      transition: right 0.22s ease; display: flex; flex-direction: column;
+    }
+    .drawer.open { right: 0; }
+    .drawer-header { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
+    .drawer-footer { padding: 16px 20px; border-top: 1px solid var(--border); background: #0e1628; }
+    .cart-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 80;
+      display: none; place-items: center; padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      width: 100%; max-width: 680px; max-height: 90vh; overflow-y: auto; padding: 24px;
+    }
+
+    /* AI Chat */
+    .chat-log {
+      display: flex; flex-direction: column; gap: 14px;
+      max-height: 460px; overflow-y: auto; padding-right: 6px; margin-bottom: 16px;
+    }
+    .msg { padding: 14px 16px; border-radius: 14px; font-size: 14px; line-height: 1.5; max-width: 90%; }
+    .msg-user { align-self: flex-end; background: #1d4ed8; color: #fff; }
+    .msg-ai { align-self: flex-start; background: var(--bg); border: 1px solid var(--border); width: 100%; }
+
+    /* Status Dots */
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+    /* Toast */
+    .toast-wrap { position: fixed; bottom: 20px; right: 20px; z-index: 100; display: flex; flex-direction: column; gap: 8px; }
+    .toast {
+      background: var(--surface-2); border: 1px solid var(--primary); color: var(--text);
+      padding: 12px 16px; border-radius: 12px; font-size: 13px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .toast.error { border-color: var(--danger); color: #fecaca; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navbar -->
+  <nav class="navbar">
+    <div class="nav-inner">
+      <div class="brand" onclick="switchTab('catalog')">
+        <div class="brand-logo">⚡</div>
+        <div>
+          <div>TechStore AI</div>
+          <div style="font-size:11px;color:var(--muted);font-weight:500;">12 Microservices Marketplace</div>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <input id="global-search" placeholder="Поиск товаров (напр. ноутбук для нейросетей, наушники, 4K)..." onkeydown="if(event.key==='Enter') runSmartSearch()" />
+        <button class="btn btn-sm" onclick="loadProducts()">Поиск</button>
+        <button class="btn btn-primary btn-sm" onclick="runSmartSearch()">🤖 AI-поиск</button>
+      </div>
+
+      <div class="nav-actions">
+        <button class="btn" onclick="openCart()">
+          🛒 Корзина <span id="cart-badge" class="badge">0</span>
+        </button>
+        <button id="auth-btn" class="btn" onclick="openAuthModal()">👤 Войти</button>
+        <a class="btn" href="/docs" target="_blank">Swagger</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs-bar">
+    <button class="tab-btn active" data-tab="catalog" onclick="switchTab('catalog')">🛍️ Каталог товаров</button>
+    <button class="tab-btn" data-tab="ai" onclick="switchTab('ai')">🤖 AI-Консультант (RAG)</button>
+    <button class="tab-btn" data-tab="orders" onclick="switchTab('orders')">📦 Мои заказы</button>
+    <button class="tab-btn" data-tab="notifications" onclick="switchTab('notifications')">
+      🔔 Уведомления <span id="notif-badge" class="badge">0</span>
+    </button>
+    <button class="tab-btn" data-tab="profile" onclick="switchTab('profile')">👤 Профиль и Админ</button>
+    <button class="tab-btn" data-tab="topology" onclick="switchTab('topology')">🧩 Архитектура (12 сервисов)</button>
+  </div>
+
+  <main class="container">
+    <!-- TAB 1: CATALOG -->
+    <section id="tab-catalog" class="section active">
+      <div class="hero">
+        <div>
+          <h1>Маркетплейс электроники на базе 12 микросервисов</h1>
+          <p>Промокоды: <b>WELCOME10</b> (10%), <b>STUDENT15</b> (15%), <b>AI2026</b> (12%), <b>VIP20</b> (20% от $1000)</p>
+        </div>
+        <button class="btn btn-primary" onclick="switchTab('ai')">Спросить бесплатного AI-помощника →</button>
+      </div>
+
+      <div id="category-pills" class="pills"></div>
+      <div id="products-grid" class="grid"></div>
+    </section>
+
+    <!-- TAB 2: AI RAG ASSISTANT -->
+    <section id="tab-ai" class="section">
+      <div class="panel-box">
+        <h2 style="margin-top:0;">🤖 Бесплатный AI RAG-Консультант (Microservice #12)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-top:0;">
+          Выполняет векторный поиск (TF-IDF), переранжирование (Reranker), фильтрацию по бюджету и защиту от галлюцинаций по живой базе <code>catalog-service</code>.
+        </p>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="field">
+            <label>Ваш вопрос AI-ассистенту</label>
+            <input id="ai-prompt" value="Посоветуй мощный ноутбук для нейросетей и разработки до 2000 долларов" onkeydown="if(event.key==='Enter') sendAiAsk()" />
+          </div>
+          <div class="field" style="max-width:180px;">
+            <label>Макс. бюджет ($)</label>
+            <input id="ai-budget" type="number" placeholder="Напр. 2000" />
+          </div>
+          <div class="field" style="max-width:180px;">
+            <label>Категория</label>
+            <select id="ai-category">
+              <option value="">Любая</option>
+              <option value="Laptops">Laptops</option>
+              <option value="Smartphones">Smartphones</option>
+              <option value="Audio">Audio</option>
+              <option value="Monitors">Monitors</option>
+              <option value="Accessories">Accessories</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="sendAiAsk()">Отправить запрос AI</button>
+      </div>
+
+      <div class="panel-box">
+        <div id="ai-chat-log" class="chat-log">
+          <div class="msg msg-ai">Привет! Я бесплатный RAG-консультант магазина. Спросите меня о ноутбуках, смартфонах, наушниках или укажите бюджет — я подберу лучшие модели со ссылками на каталог.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ORDERS -->
+    <section id="tab-orders" class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 style="margin:0;">📦 Мои заказы (Order + Payment + Delivery Saga)</h2>
+        <button class="btn" onclick="loadOrders()">🔄 Обновить статусы</button>
+      </div>
+      <div id="orders-list"></div>
+    </section>
+
+    <!-- TAB 4: NOTIFICATIONS -->
+    <section id="tab-notifications" class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 style="margin:0;">🔔 Уведомления из RabbitMQ (Microservice #11)</h2>
+        <button class="btn" onclick="loadNotifications()">🔄 Обновить</button>
+      </div>
+      <div id="notifications-list"></div>
+    </section>
+
+    <!-- TAB 5: PROFILE & ADMIN -->
+    <section id="tab-profile" class="section">
+      <div class="panel-box">
+        <h2 style="margin-top:0;">👤 Профиль пользователя (Microservice #2 — user-service)</h2>
+        <div id="profile-info" style="margin-bottom:14px;color:var(--muted);font-size:13px;"></div>
+        <div class="form-grid">
+          <div class="field"><label>Имя и фамилия</label><input id="prof-name" /></div>
+          <div class="field"><label>Телефон</label><input id="prof-phone" /></div>
+          <div class="field"><label>Город</label><input id="prof-city" /></div>
+          <div class="field"><label>Адрес доставки</label><input id="prof-addr" /></div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:14px;" onclick="saveProfile()">Сохранить профиль (JWT)</button>
+      </div>
+
+      <div class="panel-box">
+        <h2 style="margin-top:0;">🛠️ Добавить товар в каталог (RBAC: только <code>admin</code> / <code>seller</code>)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-top:0;">
+          Демонстрация ролевой модели (RBAC): если вы вошли как <code>buyer</code>, Gateway вернёт <code>403 Forbidden</code>; если как <code>admin</code> — создаст товар и через RabbitMQ заведёт его на складе.
+        </p>
+        <div class="form-grid">
+          <div class="field"><label>SKU</label><input id="adm-sku" placeholder="MON-LG-OLED" /></div>
+          <div class="field"><label>Название</label><input id="adm-name" placeholder="LG UltraGear 27 OLED" /></div>
+          <div class="field"><label>Категория</label><input id="adm-cat" value="Monitors" /></div>
+          <div class="field"><label>Бренд</label><input id="adm-brand" placeholder="LG" /></div>
+          <div class="field"><label>Цена ($)</label><input id="adm-price" type="number" value="799" /></div>
+          <div class="field"><label>Начальный остаток</label><input id="adm-stock" type="number" value="12" /></div>
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>Описание</label>
+          <textarea id="adm-desc" rows="2" placeholder="Подробное описание характеристик для AI-поиска..."></textarea>
+        </div>
+        <button class="btn btn-primary" style="margin-top:12px;" onclick="createAdminProduct()">Создать товар</button>
+      </div>
+    </section>
+
+    <!-- TAB 6: ARCHITECTURE TOPOLOGY -->
+    <section id="tab-topology" class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div>
+          <h2 style="margin:0;">🧩 Живая топология 12 бизнес-микросервисов</h2>
+          <div id="topo-summary" style="color:var(--muted);font-size:13px;margin-top:4px;"></div>
+        </div>
+        <button class="btn" onclick="loadTopology()">🔄 Проверить /health всех сервисов</button>
+      </div>
+      <div id="topology-grid" class="grid" style="margin-bottom:20px;"></div>
+      <div class="panel-box">
+        <h3 style="margin-top:0;">📨 Последние события брокера RabbitMQ</h3>
+        <pre id="topo-events" style="background:#080d1a;padding:12px;border-radius:10px;overflow-x:auto;font-size:12px;max-height:300px;"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Cart Drawer -->
+  <div id="cart-backdrop" class="drawer-backdrop" onclick="closeCart()"></div>
+  <aside id="cart-drawer" class="drawer">
+    <div class="drawer-header">
+      <h3 style="margin:0;">🛒 Корзина (Redis DB 1)</h3>
+      <button class="btn btn-sm" onclick="closeCart()">✕</button>
+    </div>
+    <div id="cart-items" class="drawer-body"></div>
+    <div class="drawer-footer">
+      <div class="field" style="margin-bottom:10px;">
+        <label>Промокод (WELCOME10, STUDENT15, VIP20, AI2026)</label>
+        <div style="display:flex;gap:8px;">
+          <input id="promo-input" placeholder="STUDENT15" />
+          <button class="btn" onclick="recalcPrice()">Применить</button>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label>Способ оплаты</label>
+        <select id="payment-method">
+          <option value="card">Банковская карта (Успешная оплата)</option>
+          <option value="declined_card">Тест: Отклонённая карта (Payment Failed)</option>
+        </select>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label>Адрес доставки</label>
+        <input id="checkout-addr" value="Chisinau, bd. Stefan cel Mare 168" />
+      </div>
+      <div id="price-summary" style="font-size:13px;line-height:1.6;margin-bottom:12px;"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="checkoutOrder()">Оформить заказ (Saga)</button>
+    </div>
+  </aside>
+
+  <!-- Product Details Modal -->
+  <div id="product-modal-backdrop" class="modal-backdrop" onclick="if(event.target===this) closeProductModal()">
+    <div class="modal" id="product-modal-content"></div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal-backdrop" class="modal-backdrop" onclick="if(event.target===this) closeAuthModal()">
+    <div class="modal" style="max-width:440px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;">🔐 Авторизация (Auth Service #1)</h3>
+        <button class="btn btn-sm" onclick="closeAuthModal()">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="btn btn-sm" onclick="quickLogin('artem@marketplace.local','ArtemPass123!')">Демо: Покупатель (Artem)</button>
+        <button class="btn btn-sm" onclick="quickLogin('admin@marketplace.local','AdminPass123!')">Демо: Админ</button>
+      </div>
+      <div class="field" style="margin-bottom:10px;"><label>Email</label><input id="login-email" value="artem@marketplace.local" /></div>
+      <div class="field" style="margin-bottom:14px;"><label>Пароль</label><input id="login-pass" type="password" value="ArtemPass123!" /></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:14px;" onclick="loginManual()">Войти (получить JWT)</button>
+      <hr style="border-color:var(--border);margin:14px 0;" />
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Или быстрая регистрация нового аккаунта:</div>
+      <div class="field" style="margin-bottom:8px;"><label>Имя</label><input id="reg-name" placeholder="Ivan Tester" /></div>
+      <div class="field" style="margin-bottom:8px;"><label>Email</label><input id="reg-email" placeholder="ivan@test.local" /></div>
+      <div class="field" style="margin-bottom:10px;"><label>Пароль (мин. 6 символов)</label><input id="reg-pass" type="password" value="Secret123!" /></div>
+      <button class="btn" style="width:100%;justify-content:center;" onclick="registerUser()">Зарегистрироваться (RabbitMQ event)</button>
+    </div>
+  </div>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script>
+    const state = {
+      user: JSON.parse(localStorage.getItem('ts_user') || 'null') || { id: 2, email: 'artem@marketplace.local', full_name: 'Artem Voziyan', role: 'buyer' },
+      token: localStorage.getItem('ts_token') || '',
+      products: [],
+      inventoryMap: {},
+      cart: { items: [], subtotal: 0, total_items: 0 },
+      selectedCategory: '',
+    };
+
+    function toast(msg, isErr = false) {
+      const wrap = document.getElementById('toast-wrap');
+      const el = document.createElement('div');
+      el.className = 'toast' + (isErr ? ' error' : '');
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
+      const res = await fetch(path, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || data?.detail || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function updateAuthUI() {
+      const btn = document.getElementById('auth-btn');
+      const authStatus = state.token ? 'JWT' : 'Демо';
+      btn.textContent = `👤 ${state.user.full_name.split(' ')[0]} (${state.user.role}, ${authStatus})`;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === `tab-${name}`));
+      if (name === 'orders') loadOrders();
+      if (name === 'notifications') loadNotifications();
+      if (name === 'profile') loadProfile();
+      if (name === 'topology') loadTopology();
+    }
+
+    // ==================== CATALOG & INVENTORY ====================
+    async function loadCategories() {
+      try {
+        const data = await api('/api/categories');
+        const pills = document.getElementById('category-pills');
+        const cats = [{ name: '', label: 'Все товары' }, ...data.categories.map(c => ({ name: c.name, label: `${c.name} (${c.product_count})` }))];
+        pills.innerHTML = cats.map(c => `<div class="pill ${state.selectedCategory===c.name?'active':''}" onclick="selectCategory('${c.name}')">${c.label}</div>`).join('');
+      } catch {}
+    }
+
+    function selectCategory(cat) {
+      state.selectedCategory = cat;
+      loadCategories();
+      loadProducts();
+    }
+
+    async function loadProducts() {
+      try {
+        const q = document.getElementById('global-search').value.trim();
+        const params = new URLSearchParams();
+        if (state.selectedCategory) params.set('category', state.selectedCategory);
+        if (q) params.set('q', q);
+        const [prodData, invData] = await Promise.all([
+          api(`/api/products?${params.toString()}`),
+          api('/api/inventory').catch(() => ({ items: [] })),
+        ]);
+        state.products = prodData.items || [];
+        state.inventoryMap = {};
+        (invData.items || []).forEach(i => state.inventoryMap[i.product_id] = i);
+        renderProducts(state.products);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runSmartSearch() {
+      const q = document.getElementById('global-search').value.trim();
+      if (!q) return loadProducts();
+      try {
+        const res = await api(`/api/ai/search?q=${encodeURIComponent(q)}`);
+        toast(`AI-поиск нашёл ${res.total} релевантных товаров`);
+        renderProducts(res.results || []);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function renderProducts(list) {
+      const grid = document.getElementById('products-grid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="panel-box">Товары по вашему запросу не найдены.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(p => {
+        const inv = state.inventoryMap[p.id];
+        const qty = inv ? inv.available_qty : '—';
+        const scoreBadge = p.rerank_score ? `<span class="badge badge-muted">AI score: ${p.rerank_score}</span>` : '';
+        return `
+          <div class="card">
+            <div>
+              <div class="card-top">
+                <span class="cat-tag">${p.category} • ${p.brand}</span>
+                <span class="rating-tag">★ ${p.rating_avg} (${p.review_count})</span>
+              </div>
+              <h3 class="prod-title">${p.name}</h3>
+              <p class="prod-desc">${p.description}</p>
+              <div class="stock-line ${qty <= 5 ? 'low' : ''}">На складе: ${qty} шт. ${scoreBadge}</div>
+            </div>
+            <div class="card-footer">
+              <div class="price">$${p.price}</div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm" onclick="openProductModal(${p.id})">Детали</button>
+                <button class="btn btn-primary btn-sm" onclick="addToCart(${p.id})">В корзину</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ==================== PRODUCT MODAL + REVIEWS ====================
+    async function openProductModal(productId) {
+      try {
+        const data = await api(`/api/gateway/storefront/products/${productId}`);
+        const p = data.product;
+        const inv = data.inventory;
+        const reviews = data.reviews || [];
+        const specsHtml = Object.entries(p.specs || {}).map(([k, v]) => `<div><span style="color:var(--muted)">${k}:</span> <b>${v}</b></div>`).join('');
+        const reviewsHtml = reviews.length
+          ? reviews.map(r => `
+              <div style="padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:13px;">
+                  <b>${r.author_name} • ${'★'.repeat(r.rating)}</b>
+                  ${r.verified_purchase ? '<span style="color:var(--ok);font-size:11px;">✓ Покупка подтверждена</span>' : ''}
+                </div>
+                <div style="font-weight:600;font-size:13px;margin:4px 0;">${r.title}</div>
+                <div style="font-size:13px;color:var(--muted);">${r.comment}</div>
+              </div>`).join('')
+          : '<div style="color:var(--muted);font-size:13px;">Отзывов пока нет.</div>';
+
+        document.getElementById('product-modal-content').innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px;">
+            <div>
+              <span class="cat-tag">${p.category} • ${p.sku}</span>
+              <h2 style="margin:8px 0 4px;">${p.name}</h2>
+            </div>
+            <button class="btn btn-sm" onclick="closeProductModal()">✕</button>
+          </div>
+          <p style="color:var(--muted);font-size:14px;line-height:1.5;">${p.description}</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);padding:12px;border-radius:10px;margin-bottom:14px;font-size:13px;">${specsHtml}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+            <div>
+              <div class="price">$${p.price}</div>
+              <div style="font-size:12px;color:var(--ok);">Доступно на складе (${inv.warehouse_code}): ${inv.available_qty} шт. (в резерве: ${inv.reserved_qty})</div>
+            </div>
+            <button class="btn btn-primary" onclick="addToCart(${p.id}); closeProductModal();">Добавить в корзину</button>
+          </div>
+          <h4 style="margin:0 0 10px;">Отзывы покупателей (Review Service #10)</h4>
+          ${reviewsHtml}
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Оставить отзыв:</div>
+            <div class="form-grid">
+              <div class="field"><label>Заголовок</label><input id="rev-title" placeholder="Отличный товар" /></div>
+              <div class="field"><label>Оценка (1-5)</label><select id="rev-rating"><option value="5">5 ★★★★★</option><option value="4">4 ★★★★</option><option value="3">3 ★★★</option></select></div>
+            </div>
+            <div class="field" style="margin-top:8px;"><label>Комментарий</label><textarea id="rev-comment" rows="2" placeholder="Поделитесь впечатлениями..."></textarea></div>
+            <button class="btn btn-sm" style="margin-top:8px;" onclick="submitReview(${p.id})">Опубликовать отзыв</button>
+          </div>`;
+        document.getElementById('product-modal-backdrop').classList.add('open');
+      } catch (e) { toast(e.message, true); }
+    }
+    function closeProductModal() { document.getElementById('product-modal-backdrop').classList.remove('open'); }
+
+    async function submitReview(productId) {
+      try {
+        await api('/api/reviews', {
+          method: 'POST',
+          body: JSON.stringify({
+            product_id: productId,
+            user_id: state.user.id,
+            author_name: state.user.full_name,
+            rating: Number(document.getElementById('rev-rating').value),
+            title: document.getElementById('rev-title').value || 'Отзыв покупателя',
+            comment: document.getElementById('rev-comment').value || 'Хорошее качество!',
+          }),
+        });
+        toast('Отзыв опубликован! Рейтинг товара обновится через RabbitMQ.');
+        openProductModal(productId);
+        loadProducts();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ==================== CART & PRICING ====================
+    async function loadCart() {
+      try {
+        state.cart = await api(`/api/cart/${state.user.id}`);
+        document.getElementById('cart-badge').textContent = state.cart.total_items || 0;
+        renderCart();
+      } catch {}
+    }
+
+    async function addToCart(productId, qty = 1) {
+      try {
+        const existing = (state.cart.items || []).find(i => i.product_id === productId);
+        const newQty = existing ? existing.quantity + qty : qty;
+        state.cart = await api(`/api/cart/${state.user.id}/items`, {
+          method: 'POST',
+          body: JSON.stringify({ product_id: productId, quantity: newQty }),
+        });
+        document.getElementById('cart-badge').textContent = state.cart.total_items || 0;
+        renderCart();
+        toast('Товар добавлен в корзину (Redis DB 1)');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function removeFromCart(productId) {
+      try {
+        state.cart = await api(`/api/cart/${state.user.id}/items/${productId}`, { method: 'DELETE' });
+        document.getElementById('cart-badge').textContent = state.cart.total_items || 0;
+        renderCart();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function renderCart() {
+      const wrap = document.getElementById('cart-items');
+      const items = state.cart.items || [];
+      if (!items.length) {
+        wrap.innerHTML = '<div style="color:var(--muted);text-align:center;margin-top:40px;">Корзина пуста</div>';
+        document.getElementById('price-summary').innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = items.map(i => `
+        <div class="cart-item">
+          <div>
+            <div style="font-weight:700;font-size:14px;">${i.name}</div>
+            <div style="font-size:12px;color:var(--muted);">$${i.unit_price} × ${i.quantity} шт. = <b>$${(i.unit_price * i.quantity).toFixed(2)}</b></div>
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="removeFromCart(${i.product_id})">Удалить</button>
+        </div>`).join('');
+      recalcPrice();
+    }
+
+    async function recalcPrice() {
+      const items = state.cart.items || [];
+      if (!items.length) return;
+      const promo = document.getElementById('promo-input').value.trim();
+      try {
+        const p = await api('/api/pricing/calculate', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: items.map(i => ({ product_id: i.product_id, unit_price: i.unit_price, quantity: i.quantity })),
+            promo_code: promo || null,
+          }),
+        });
+        document.getElementById('price-summary').innerHTML = `
+          <div>Подытог: <b>$${p.subtotal}</b></div>
+          ${p.discount_amount > 0 ? `<div style="color:var(--ok);">Скидка (${p.applied_promo} -${p.discount_percent}%): <b>-$${p.discount_amount}</b></div>` : ''}
+          <div>Доставка: <b>${p.shipping_fee === 0 ? 'Бесплатно' : '$' + p.shipping_fee}</b></div>
+          <div style="font-size:16px;margin-top:4px;">Итого к оплате: <b>$${p.final_total}</b></div>`;
+      } catch (e) {
+        document.getElementById('price-summary').innerHTML = `<div style="color:var(--danger);">${e.message}</div>`;
+      }
+    }
+
+    async function checkoutOrder() {
+      const items = state.cart.items || [];
+      if (!items.length) return toast('Корзина пуста', true);
+      try {
+        const order = await api('/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            user_id: state.user.id,
+            items: items.map(i => ({ product_id: i.product_id, quantity: i.quantity })),
+            promo_code: document.getElementById('promo-input').value.trim() || null,
+            shipping_address: document.getElementById('checkout-addr').value.trim() || 'Chisinau',
+            payment_method: document.getElementById('payment-method').value,
+          }),
+        });
+        await api(`/api/cart/${state.user.id}`, { method: 'DELETE' });
+        closeCart();
+        await loadCart();
+        await loadProducts();
+        await loadNotifications();
+        toast(`Заказ #${order.id} создан! События оплаты и доставки запущены через RabbitMQ.`);
+        switchTab('orders');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function openCart() { document.getElementById('cart-backdrop').classList.add('open'); document.getElementById('cart-drawer').classList.add('open'); loadCart(); }
+    function closeCart() { document.getElementById('cart-backdrop').classList.remove('open'); document.getElementById('cart-drawer').classList.remove('open'); }
+
+    // ==================== ORDERS ====================
+    async function loadOrders() {
+      try {
+        const data = await api(`/api/orders?user_id=${state.user.id}`);
+        const list = data.items || [];
+        const wrap = document.getElementById('orders-list');
+        if (!list.length) {
+          wrap.innerHTML = '<div class="panel-box">У вас пока нет заказов. Добавьте товар в корзину и оформите первый заказ!</div>';
+          return;
+        }
+        const fullCards = await Promise.all(list.map(o => api(`/api/gateway/orders/${o.id}/full`).catch(() => ({ order: o }))));
+        wrap.innerHTML = fullCards.map(f => {
+          const o = f.order;
+          const pay = f.payment;
+          const del = f.delivery;
+          const statusColor = o.status === 'SHIPPED' ? 'var(--ok)' : (o.status.includes('FAIL') || o.status === 'CANCELLED' ? 'var(--danger)' : 'var(--warn)');
+          return `
+            <div class="panel-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+                <div>
+                  <b style="font-size:16px;">Заказ #${o.id}</b>
+                  <span style="margin-left:10px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(255,255,255,0.06);color:${statusColor};">${o.status}</span>
+                </div>
+                <div style="font-size:18px;font-weight:800;">$${o.total_amount}</div>
+              </div>
+              <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">
+                Товары: ${o.items.map(i => `${i.name} ×${i.quantity}`).join(', ')}<br/>
+                Адрес: ${o.shipping_address} ${o.promo_code ? `• Промокод: <b>${o.promo_code}</b>` : ''}<br/>
+                Оплата (Payment #8): <b>${pay ? `${pay.status} (${pay.transaction_ref})` : 'В обработке...'}</b><br/>
+                Доставка (Delivery #9): <b>${del ? `${del.carrier} • Трек: ${del.tracking_number} • ETA: ${del.estimated_delivery}` : 'Ожидает оплаты'}</b>
+              </div>
+              ${o.status !== 'CANCELLED' ? `<button class="btn btn-danger btn-sm" onclick="cancelOrder(${o.id})">Отменить заказ (вернуть резерв на склад)</button>` : ''}
+            </div>`;
+        }).join('');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function cancelOrder(orderId) {
+      try {
+        await api(`/api/orders/${orderId}/cancel`, { method: 'POST' });
+        toast(`Заказ #${orderId} отменён, остаток возвращён на склад через RabbitMQ.`);
+        loadOrders();
+        loadProducts();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ==================== AI RAG ASSISTANT ====================
+    async function sendAiAsk() {
+      const q = document.getElementById('ai-prompt').value.trim();
+      if (!q) return;
+      const log = document.getElementById('ai-chat-log');
+      log.innerHTML += `<div class="msg msg-user">${q}</div>`;
+      log.scrollTop = log.scrollHeight;
+      const budget = document.getElementById('ai-budget').value;
+      const cat = document.getElementById('ai-category').value;
+      try {
+        const res = await api('/api/ai/ask', {
+          method: 'POST',
+          body: JSON.stringify({
+            user_id: state.user.id,
+            query: q,
+            top_k: 3,
+            max_budget: budget ? Number(budget) : null,
+            category: cat || null,
+          }),
+        });
+        const sourcesHtml = (res.sources || []).map(s => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-top:6px;">
+            <div style="font-size:12px;">
+              <b>${s.name}</b> ($${s.price}) • SKU: <code>${s.sku}</code>
+              <span style="color:var(--muted);">• rerank: ${s.rerank_score}</span>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="addToCart(${s.product_id})">В корзину</button>
+          </div>`).join('');
+
+        log.innerHTML += `
+          <div class="msg msg-ai">
+            <div style="font-size:11px;color:var(--primary);margin-bottom:6px;">Провайдер: <b>${res.provider}</b> ${res.cached ? '(из кэша Redis DB 2)' : ''}</div>
+            <div style="white-space:pre-line;">${res.answer}</div>
+            ${sourcesHtml ? `<div style="margin-top:10px;">${sourcesHtml}</div>` : ''}
+          </div>`;
+        log.scrollTop = log.scrollHeight;
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ==================== NOTIFICATIONS ====================
+    async function loadNotifications() {
+      try {
+        const data = await api(`/api/notifications?user_id=${state.user.id}`);
+        const items = data.items || [];
+        const unread = items.filter(n => !n.is_read).length;
+        document.getElementById('notif-badge').textContent = unread;
+        const wrap = document.getElementById('notifications-list');
+        if (!items.length) {
+          wrap.innerHTML = '<div class="panel-box">Уведомлений пока нет.</div>';
+          return;
+        }
+        wrap.innerHTML = items.map(n => `
+          <div class="panel-box" style="border-left:4px solid ${n.is_read ? 'var(--border)' : 'var(--primary)'};display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+              <div style="font-size:11px;color:var(--primary);">${n.event_type} • ${n.channel}</div>
+              <div style="font-weight:700;margin:3px 0;">${n.subject}</div>
+              <div style="font-size:13px;color:var(--muted);">${n.message}</div>
+            </div>
+            ${!n.is_read ? `<button class="btn btn-sm" onclick="markNotifRead(${n.id})">Прочитано</button>` : '<span style="font-size:12px;color:var(--muted);">✓</span>'}
+          </div>`).join('');
+      } catch {}
+    }
+
+    async function markNotifRead(id) {
+      await api(`/api/notifications/${id}/read`, { method: 'PATCH' });
+      loadNotifications();
+    }
+
+    // ==================== PROFILE & ADMIN ====================
+    async function loadProfile() {
+      try {
+        const p = await api(`/api/users/${state.user.id}`);
+        document.getElementById('profile-info').innerHTML = `ID: <b>${p.user_id}</b> • Email: <b>${p.email}</b> • Роль: <b>${p.role}</b> • Уровень лояльности: <b>${p.loyalty_tier}</b>`;
+        document.getElementById('prof-name').value = p.full_name || '';
+        document.getElementById('prof-phone').value = p.phone || '';
+        document.getElementById('prof-city').value = p.city || '';
+        document.getElementById('prof-addr').value = p.default_address || '';
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function saveProfile() {
+      if (!state.token) { openAuthModal(); return toast('Для изменения профиля нужен JWT-токен (нажмите Войти)', true); }
+      try {
+        await api(`/api/users/${state.user.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            full_name: document.getElementById('prof-name').value,
+            phone: document.getElementById('prof-phone').value,
+            city: document.getElementById('prof-city').value,
+            default_address: document.getElementById('prof-addr').value,
+          }),
+        });
+        toast('Профиль обновлён!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function createAdminProduct() {
+      if (!state.token) { openAuthModal(); return toast('Требуется авторизация (JWT)', true); }
+      try {
+        const prod = await api('/api/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            sku: document.getElementById('adm-sku').value.trim(),
+            name: document.getElementById('adm-name').value.trim(),
+            category: document.getElementById('adm-cat').value.trim(),
+            brand: document.getElementById('adm-brand').value.trim(),
+            price: Number(document.getElementById('adm-price').value),
+            initial_stock: Number(document.getElementById('adm-stock').value),
+            description: document.getElementById('adm-desc').value.trim(),
+            specs: { warranty: '24 months' },
+          }),
+        });
+        toast(`Товар "${prod.name}" создан! Складская запись инициализирована через RabbitMQ.`);
+        loadCategories();
+        loadProducts();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ==================== AUTH ====================
+    function openAuthModal() { document.getElementById('auth-modal-backdrop').classList.add('open'); }
+    function closeAuthModal() { document.getElementById('auth-modal-backdrop').classList.remove('open'); }
+
+    async function quickLogin(email, password) {
+      document.getElementById('login-email').value = email;
+      document.getElementById('login-pass').value = password;
+      await loginManual();
+    }
+
+    async function loginManual() {
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('login-email').value.trim(),
+            password: document.getElementById('login-pass').value,
+          }),
+        });
+        state.user = data.user;
+        state.token = data.access_token;
+        localStorage.setItem('ts_user', JSON.stringify(state.user));
+        localStorage.setItem('ts_token', state.token);
+        updateAuthUI();
+        closeAuthModal();
+        loadCart();
+        loadNotifications();
+        toast(`Вы вошли как ${state.user.full_name} (${state.user.role})`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function registerUser() {
+      try {
+        const data = await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            full_name: document.getElementById('reg-name').value.trim(),
+            email: document.getElementById('reg-email').value.trim(),
+            password: document.getElementById('reg-pass').value,
+            role: 'buyer',
+          }),
+        });
+        state.user = data.user;
+        state.token = data.access_token;
+        localStorage.setItem('ts_user', JSON.stringify(state.user));
+        localStorage.setItem('ts_token', state.token);
+        updateAuthUI();
+        closeAuthModal();
+        loadCart();
+        setTimeout(loadNotifications, 600);
+        toast(`Аккаунт ${state.user.email} создан! Профиль и приветствие созданы через RabbitMQ.`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ==================== TOPOLOGY ====================
+    async function loadTopology() {
+      try {
+        const d = await api('/api/gateway/topology');
+        document.getElementById('topo-summary').textContent =
+          `Активно: ${d.healthy_microservices} / ${d.total_business_microservices} микросервисов • ${d.database_architecture.postgres_container}`;
+        document.getElementById('topology-grid').innerHTML = d.services.map(s => `
+          <div class="card">
+            <div>
+              <div class="card-top">
+                <b>#${s.id} ${s.name}</b>
+                <span class="dot ${s.status==='healthy'?'ok':'err'}"></span>
+              </div>
+              <div style="font-size:12px;color:var(--muted);line-height:1.5;">
+                <b>Роль:</b> ${s.domain}<br/>
+                <b>БД:</b> ${s.db}<br/>
+                <b>Порт:</b> ${s.port} (<a href="http://127.0.0.1:${s.port}/docs" target="_blank">Swagger</a>)
+              </div>
+            </div>
+          </div>`).join('');
+        document.getElementById('topo-events').textContent = JSON.stringify(d.recent_async_events, null, 2);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // Init
+    updateAuthUI();
+    loadCategories();
+    loadProducts();
+    loadCart();
+    loadNotifications();
+  </script>
+</body>
+</html>
